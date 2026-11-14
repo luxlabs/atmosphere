@@ -12,6 +12,9 @@
  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
  * License for the specific language governing permissions and limitations under
  * the License.
+ *
+ * Modified by LuxLabs in 2026 (2.2.13.vaadin1.1, F2e): an I/O error removes the resource of this response only,
+ * never another resource registered with the same UUID (for example the next long-polling request of the client).
  */
 package org.atmosphere.cpr;
 
@@ -922,7 +925,7 @@ public class AtmosphereResponse extends HttpServletResponseWrapper {
             AtmosphereResourceImpl.class.cast(r).notifyListeners(
                     new AtmosphereResourceEventImpl(AtmosphereResourceImpl.class.cast(r), true, false));
             // Don't take any risk and remove it.
-            r.getAtmosphereConfig().resourcesFactory().remove(uuid);
+            AtmosphereResourceImpl.class.cast(r).unregister();
         }
         logger.trace("{} unexpected I/O exception {}", uuid, ex);
     }

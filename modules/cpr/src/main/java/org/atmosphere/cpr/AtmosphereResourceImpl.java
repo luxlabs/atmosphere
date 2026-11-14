@@ -14,7 +14,8 @@
  * the License.
  *
  * Modified by LuxLabs in 2026 (2.2.13.vaadin1.1, F2e): unregister() removes this instance only, never another
- * resource registered with the same UUID (for example the next long-polling request of the same client).
+ * resource registered with the same UUID (for example the next long-polling request of the same client); it is
+ * package-private so that AtmosphereResponse can use it.
  */
 package org.atmosphere.cpr;
 
@@ -796,7 +797,7 @@ public class AtmosphereResourceImpl implements AtmosphereResource {
         }
     }
 
-    private void unregister() {
+    void unregister() {
         AtmosphereResourceFactory f = config.resourcesFactory();
         if (f instanceof DefaultAtmosphereResourceFactory) {
             DefaultAtmosphereResourceFactory.class.cast(f).removeInstance(this);
