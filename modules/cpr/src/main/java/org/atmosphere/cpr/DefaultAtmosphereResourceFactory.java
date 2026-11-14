@@ -14,7 +14,8 @@
  * the License.
  *
  * Modified by LuxLabs in 2026 (2.2.13.vaadin1.1, F2e): registration and identity-based removal of a resource,
- * so that closing a request n never removes a request n+1 that shares its UUID.
+ * so that closing a request n never removes a request n+1 that shares its UUID; the registered resource is still
+ * removed through remove(String), so that subclasses overriding it keep their cleanup.
  */
 package org.atmosphere.cpr;
 
@@ -73,6 +74,9 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     private final ConcurrentMap<String, AtmosphereResource> resources = new ConcurrentHashMap<String, AtmosphereResource>();
     // LuxLabs 2026: serializes registration with the identity-based removal of removeInstance(AtmosphereResource).
     private final Object registrationLock = new Object();
+    // LuxLabs 2026: the resource being closed by removeInstance on this thread, so that remove(String), called as
+    // the extension point, removes it from the map only if it is still the registered instance.
+    private final ThreadLocal<AtmosphereResource> closing = new ThreadLocal<AtmosphereResource>();
     private BroadcasterFactory broadcasterFactory;
 
     public DefaultAtmosphereResourceFactory() {
@@ -262,7 +266,13 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     @Override
     public AtmosphereResource remove(String uuid) {
         logger.trace("Removing: {}", uuid);
-        AtmosphereResource r = resources.remove(uuid);
+        AtmosphereResource expected = closing.get();
+        AtmosphereResource r;
+        if (expected != null && expected.uuid().equals(uuid)) {
+            r = removeIfRegistered(expected) ? expected : null;
+        } else {
+            r = resources.remove(uuid);
+        }
         if (r != null) {
             r.getAtmosphereConfig().getBroadcasterFactory().removeAllAtmosphereResource(r);
         }
@@ -270,22 +280,39 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     }
 
     /**
-     * Remove this very {@link AtmosphereResource} instance: it is unregistered only if it is the instance currently
-     * registered for its {@link org.atmosphere.cpr.AtmosphereResource#uuid()}, and it is removed from all instances
-     * of {@link Broadcaster} where it is a member. Another instance with the same uuid (for example the next
-     * long-polling request of the same client) is left untouched.
+     * Remove this very {@link AtmosphereResource} instance. If it is the instance registered for its
+     * {@link org.atmosphere.cpr.AtmosphereResource#uuid()}, it is removed through {@link #remove(String)}, as
+     * before, so that the cleanup of subclasses overriding that method still runs; the removal from the map is
+     * then still conditional on identity. Otherwise (for example when the next long-polling request of the same
+     * client is already registered under the same uuid) {@link #remove(String)} is not called and the other
+     * instance is left untouched; r itself is still removed from all instances of {@link Broadcaster}.
      *
      * @param r the {@link AtmosphereResource} to remove
-     * @return r if it was the registered instance, or null.
+     * @return r if it was the registered instance and has been removed, or null.
      */
     public AtmosphereResource removeInstance(AtmosphereResource r) {
-        logger.trace("Removing: {}", r);
-        boolean registered = removeIfRegistered(r);
-        BroadcasterFactory f = r.getAtmosphereConfig().getBroadcasterFactory();
-        if (f != null) {
-            f.removeAllAtmosphereResource(r);
+        AtmosphereResource removed = null;
+        if (resources.get(r.uuid()) == r) {
+            AtmosphereResource previous = closing.get();
+            closing.set(r);
+            try {
+                removed = remove(r.uuid());
+            } finally {
+                if (previous == null) {
+                    closing.remove();
+                } else {
+                    closing.set(previous);
+                }
+            }
         }
-        return registered ? r : null;
+        if (removed != r) {
+            logger.trace("Not the registered instance, removing from Broadcasters only: {}", r);
+            BroadcasterFactory f = r.getAtmosphereConfig().getBroadcasterFactory();
+            if (f != null) {
+                f.removeAllAtmosphereResource(r);
+            }
+        }
+        return removed == r ? r : null;
     }
 
     private boolean removeIfRegistered(AtmosphereResource r) {
