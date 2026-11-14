@@ -12,6 +12,9 @@
  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
  * License for the specific language governing permissions and limitations under
  * the License.
+ *
+ * Modified by LuxLabs in 2026 (2.2.13.vaadin1.1, F2e): registration and identity-based removal of a resource,
+ * so that closing a request n never removes a request n+1 that shares its UUID.
  */
 package org.atmosphere.cpr;
 
@@ -68,6 +71,8 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     };
 
     private final ConcurrentMap<String, AtmosphereResource> resources = new ConcurrentHashMap<String, AtmosphereResource>();
+    // LuxLabs 2026: serializes registration with the identity-based removal of removeInstance(AtmosphereResource).
+    private final Object registrationLock = new Object();
     private BroadcasterFactory broadcasterFactory;
 
     public DefaultAtmosphereResourceFactory() {
@@ -265,6 +270,35 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     }
 
     /**
+     * Remove this very {@link AtmosphereResource} instance: it is unregistered only if it is the instance currently
+     * registered for its {@link org.atmosphere.cpr.AtmosphereResource#uuid()}, and it is removed from all instances
+     * of {@link Broadcaster} where it is a member. Another instance with the same uuid (for example the next
+     * long-polling request of the same client) is left untouched.
+     *
+     * @param r the {@link AtmosphereResource} to remove
+     * @return r if it was the registered instance, or null.
+     */
+    public AtmosphereResource removeInstance(AtmosphereResource r) {
+        logger.trace("Removing: {}", r);
+        boolean registered = removeIfRegistered(r);
+        BroadcasterFactory f = r.getAtmosphereConfig().getBroadcasterFactory();
+        if (f != null) {
+            f.removeAllAtmosphereResource(r);
+        }
+        return registered ? r : null;
+    }
+
+    private boolean removeIfRegistered(AtmosphereResource r) {
+        synchronized (registrationLock) {
+            if (resources.get(r.uuid()) != r) {
+                return false;
+            }
+            resources.remove(r.uuid());
+            return true;
+        }
+    }
+
+    /**
      * Find an {@link AtmosphereResource} based on its {@link org.atmosphere.cpr.AtmosphereResource#uuid()}.
      *
      * @param uuid the {@link org.atmosphere.cpr.AtmosphereResource#uuid()}
@@ -307,7 +341,9 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     @Override
     public void registerUuidForFindCandidate(AtmosphereResource r) {
         logger.trace("Adding: {}", r);
-        resources.put(r.uuid(), r);
+        synchronized (registrationLock) {
+            resources.put(r.uuid(), r);
+        }
     }
 
     /**
@@ -317,8 +353,7 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
      */
     @Override
     public void unRegisterUuidForFindCandidate(AtmosphereResource r) {
-        Object o = resources.remove(r.uuid());
-        if (o != null) {
+        if (removeIfRegistered(r)) {
             logger.trace("Removing: {}", r);
         }
     }
