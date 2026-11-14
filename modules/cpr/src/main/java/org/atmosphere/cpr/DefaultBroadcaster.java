@@ -12,6 +12,9 @@
  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
  * License for the specific language governing permissions and limitations under
  * the License.
+ *
+ * Modified by LuxLabs in 2026 (2.2.13.vaadin1.1, F2e): removeAtmosphereResource removes the given instance only,
+ * never another member with the same UUID (for example the next long-polling request of the same client).
  */
 
 package org.atmosphere.cpr;
@@ -839,6 +842,29 @@ public class DefaultBroadcaster implements Broadcaster {
         }
     }
 
+    /**
+     * Matches only the given instance. {@link ConcurrentLinkedQueue#remove(Object)} removes an element e such that
+     * o.equals(e), atomically; AtmosphereResourceImpl.equals compares only the UUID, which the request n and the
+     * request n+1 of a long-polling client share. (LuxLabs 2026, F2e.)
+     */
+    private static final class SameInstance {
+        private final AtmosphereResource r;
+
+        SameInstance(AtmosphereResource r) {
+            this.r = r;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o == r;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(r);
+        }
+    }
+
     public final static class WriteQueue {
         final BlockingQueue<AsyncWriteToken> queue = new LinkedBlockingQueue<AsyncWriteToken>();
         final AtomicBoolean monitored = new AtomicBoolean();
@@ -1564,7 +1590,7 @@ public class DefaultBroadcaster implements Broadcaster {
             return this;
         }
 
-        boolean removed= resources.remove(r);
+        boolean removed = resources.remove(new SameInstance(r));
         if (removed) {
             if (r.isSuspended()) {
                 logger.trace("Excluded from {} : {}", getID(), r.uuid());
