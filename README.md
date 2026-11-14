@@ -9,7 +9,15 @@ This branch (`security/2.2.13.vaadin1.1` of `luxlabs/atmosphere`) is an **unoffi
 | Change | closing a request n removes from the resource factory and from the broadcasters only the object of n, never a request n+1 that shares its UUID (`AtmosphereResourceImpl.unregister`, `DefaultAtmosphereResourceFactory`, `DefaultBroadcaster.removeAtmosphereResource`, `AtmosphereResponse.handleException`) |
 | Licence | unchanged, as in the original (`license/`: Apache License 2.0 and CDDL 1.0); the modified files carry a modification notice in their header |
 
-Build (JDK 8): `mvn -N install`, then `mvn -f modules/cpr/pom.xml install`.
+Guarantee and limit: the identity guarantee, including its atomicity against a concurrent registration under the same UUID, holds for `DefaultAtmosphereResourceFactory` and its subclasses; the registered resource is still removed through `remove(String)`, so subclasses overriding it keep their cleanup. Such an override receives only the UUID: if request n+1 registers in the short interval between the identity check and that call, the factory registry still keeps n+1, but the subclass's own by-UUID cleanup may drop it from the subclass's own data. With another `AtmosphereResourceFactory` implementation the resource is removed with `remove(uuid)` only if `find(uuid)` returns that very instance, a check that is not atomic.
+
+Build and tests, as verified with JDK 8 (Temurin 1.8.0) and Maven 3.10:
+
+1. `mvn -N install`
+2. `mvn -f modules/cpr/pom.xml -DskipTests org.apache.maven.plugins:maven-source-plugin:2.1.2:jar-no-fork install`
+3. `mvn -f modules/cpr/pom.xml test-compile org.apache.maven.plugins:maven-surefire-plugin:2.19.1:test`
+
+The POM does not pin maven-surefire-plugin; Maven 3.10 defaults to 3.6.1, which rejects TestNG 5.8 ("TestNG support requires version 6.14.3 or above"), so the tests are run with surefire 2.19.1 explicitly and the default test phase is skipped in step 2.
 
 ---
 
