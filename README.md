@@ -1,3 +1,18 @@
+## LuxLabs fork: atmosphere-runtime 2.2.13.vaadin1.1 (unofficial)
+
+This branch (`security/2.2.13.vaadin1.1` of `luxlabs/atmosphere`) is an **unofficial** build of Atmosphere runtime. It is **not affiliated with, endorsed by or supported by** the Atmosphere project, Async-IO.org or Vaadin Ltd. "Atmosphere" and "Vaadin" are names of their respective owners and are used here only to identify the original code.
+
+| Item | Value |
+| --- | --- |
+| Coordinates | `com.vaadin.external.atmosphere:atmosphere-runtime:2.2.13.vaadin1.1` (internal repository only, not published to Maven Central) |
+| Base | commit `3f80dd83914875e214ee2ee17f4ab1e59765cc55` of branch `2.2.13`, the source of the published `2.2.13.vaadin1`, with the Vaadin release transformation (groupId, version, `com.vaadin.external.org.slf4j`) reproduced as a commit |
+| Change | closing a request n removes from the resource factory and from the broadcasters only the object of n, never a request n+1 that shares its UUID (`AtmosphereResourceImpl.unregister`, `DefaultAtmosphereResourceFactory`, `DefaultBroadcaster.removeAtmosphereResource`, `AtmosphereResponse.handleException`) |
+| Licence | unchanged, as in the original (`license/`: Apache License 2.0 and CDDL 1.0); the modified files carry a modification notice in their header |
+
+Build (JDK 8): `mvn -N install`, then `mvn -f modules/cpr/pom.xml install`.
+
+---
+
 <p align="center">
 <img src="http://atmosphere.github.io/atmosphere/images/atmosphere.png" alt="LOGO"/>
 </p>
