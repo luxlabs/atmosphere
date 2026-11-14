@@ -75,7 +75,8 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
     // LuxLabs 2026: serializes registration with the identity-based removal of removeInstance(AtmosphereResource).
     private final Object registrationLock = new Object();
     // LuxLabs 2026: the resource being closed by removeInstance on this thread, so that remove(String), called as
-    // the extension point, removes it from the map only if it is still the registered instance.
+    // the extension point, removes it from the map only if it is still the registered instance. remove(String)
+    // consumes it before any cleanup or notification, so it applies to that single removal only.
     private final ThreadLocal<AtmosphereResource> closing = new ThreadLocal<AtmosphereResource>();
     private BroadcasterFactory broadcasterFactory;
 
@@ -269,6 +270,8 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
         AtmosphereResource expected = closing.get();
         AtmosphereResource r;
         if (expected != null && expected.uuid().equals(uuid)) {
+            // Consumed here: a new remove(uuid) issued by the cleanup or the listeners below keeps its contract.
+            closing.remove();
             r = removeIfRegistered(expected) ? expected : null;
         } else {
             r = resources.remove(uuid);
@@ -286,6 +289,9 @@ public class DefaultAtmosphereResourceFactory extends AtmosphereResourceFactory 
      * then still conditional on identity. Otherwise (for example when the next long-polling request of the same
      * client is already registered under the same uuid) {@link #remove(String)} is not called and the other
      * instance is left untouched; r itself is still removed from all instances of {@link Broadcaster}.
+     * The identity condition applies only to the removal performed by {@link #remove(String)} of this class, which
+     * consumes it before removing r from the Broadcasters and notifying listeners: a remove(uuid) issued by those
+     * listeners keeps its usual contract.
      *
      * @param r the {@link AtmosphereResource} to remove
      * @return r if it was the registered instance and has been removed, or null.
